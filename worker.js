@@ -1,7 +1,12 @@
 /**
  * worker.js
+ * 核心调度器
  */
+
 import ignore from 'https://esm.sh/ignore@5.3.1';
+import { getExtension, readFileText, isBinaryFile } from './src/utils/fileUtils.js';
+import { processDocx } from './src/processors/docxProcessor.js';
+import { processText } from './src/processors/textProcessor.js';
 
 let rawFileMap = new Map();
 let rootTree = null;
@@ -11,7 +16,7 @@ self.onmessage = function(e) {
     try {
         switch (type) {
             case 'PARSE_FILES': buildFileTree(payload); break;
-            case 'FILTER_SMART': handleSmartFilter(payload); break; // 传入 payload (含 customPatterns)
+            case 'FILTER_SMART': handleSmartFilter(payload); break;
             case 'PACK_FILES': packFiles(payload); break;
         }
     } catch (err) {
@@ -58,10 +63,10 @@ function buildFileTree(fileList) {
 }
 
 async function handleSmartFilter({ customPatterns } = {}) {
+    // 复用之前的逻辑，唯一区别是 getExtension 等工具函数现在是 import 的
     self.postMessage({ type: 'LOG', payload: 'Analyzing patterns...' });
     const ig = ignore();
 
-    // 1. 默认忽略
     ig.add([
         '.git', '.DS_Store', 'node_modules', 
         'dist', 'build', 'out', 'target', 'bin',
@@ -71,13 +76,8 @@ async function handleSmartFilter({ customPatterns } = {}) {
         '__pycache__', '.venv', 'venv', '.idea', '.vscode'
     ]);
 
-    // 2. 自定义忽略 (来自弹窗)
-    if (customPatterns && typeof customPatterns === 'string') {
-        ig.add(customPatterns);
-        self.postMessage({ type: 'LOG', payload: 'Applied custom patterns' });
-    }
+    if (customPatterns && typeof customPatterns === 'string') ig.add(customPatterns);
 
-    // 3. 项目 .gitignore
     let rootDirName = '';
     const firstPath = rawFileMap.keys().next().value;
     if (firstPath) {
@@ -92,7 +92,6 @@ async function handleSmartFilter({ customPatterns } = {}) {
         }
     }
 
-    // 4. 筛选
     const keepPaths = [];
     for (const [path, file] of rawFileMap) {
         const relativePath = path.substring(rootDirName.length + 1);
@@ -102,12 +101,20 @@ async function handleSmartFilter({ customPatterns } = {}) {
     self.postMessage({ type: 'SMART_FILTER_DONE', payload: keepPaths });
 }
 
+/**
+ * 核心打包逻辑 - 路由分发版
+ */
 async function packFiles(filePaths) {
     const totalFiles = filePaths.length;
     let processedCount = 0;
     let markdownOutput = '';
-    const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
-    const stats = { totalFiles: 0, totalLines: 0, extensionCounts: {}, extensionLines: {} };
+    
+    const stats = {
+        totalFiles: 0,
+        totalLines: 0,
+        extensionCounts: {},
+        extensionLines: {}
+    };
 
     let rootDirName = filePaths.length > 0 ? filePaths[0].split('/')[0] : 'Project';
     markdownOutput += `# ${rootDirName} Code Bundle\n\n`;
@@ -115,44 +122,50 @@ async function packFiles(filePaths) {
     for (const path of filePaths) {
         const file = rawFileMap.get(path);
         if (!file) continue;
+
+        const ext = getExtension(file.name);
+        let result = null;
+
         try {
-            const isBinary = isBinaryFile(file.name);
-            const ext = getExtension(file.name);
-            let content = '';
-            let lineCount = 0;
-
-            if (file.size > MAX_FILE_SIZE) content = `> [File Skipped] Too large`;
-            else if (isBinary) content = `> [Binary File Omitted]`;
-            else {
-                content = await readFileText(file);
-                if (hasBinaryChars(content)) content = `> [Binary File Omitted]`;
-                else lineCount = content.split(/\r\n|\r|\n/).length;
+            // ================== 路由分发 ==================
+            if (ext === '.docx') {
+                result = await processDocx(file);
+            } else if (isBinaryFile(file.name)) {
+                result = { content: '> [Binary File Omitted]', lineCount: 0, skipped: true };
+            } else {
+                result = await processText(file);
             }
+            // ============================================
 
-            markdownOutput += `- \`${path}\`\n\`\`\`${ext.replace('.','') || 'text'}\n${content}\n\`\`\`\n\n`;
+            markdownOutput += `- \`${path}\`\n`;
+            // 如果是 markdown/text/docx 内容，直接展示；如果是代码，加代码块
+            // 为了统一，我们尽量加代码块，但对于 docx 转换出的文本，可以视情况
+            // 这里为了 LLM 读取方便，统一包裹在 markdown code block 或 text block
+            const lang = ext === '.docx' ? 'markdown' : (ext.replace('.', '') || 'text');
             
+            markdownOutput += '```' + lang + '\n';
+            markdownOutput += result.content + '\n';
+            markdownOutput += '```\n\n';
+
+            // 更新统计
             stats.totalFiles++;
-            stats.totalLines += lineCount;
+            stats.totalLines += result.lineCount;
             stats.extensionCounts[ext] = (stats.extensionCounts[ext] || 0) + 1;
-            stats.extensionLines[ext] = (stats.extensionLines[ext] || 0) + lineCount;
-        } catch (e) { markdownOutput += `- \`${path}\`\n> Error\n\n`; }
+            stats.extensionLines[ext] = (stats.extensionLines[ext] || 0) + result.lineCount;
+
+        } catch (err) {
+            console.error(`Process error: ${path}`, err);
+            markdownOutput += `- \`${path}\`\n> Error processing file\n\n`;
+        }
 
         processedCount++;
         if (processedCount % 10 === 0 || processedCount === totalFiles) {
             self.postMessage({ type: 'PACK_PROGRESS', payload: Math.round((processedCount/totalFiles)*100) });
         }
     }
-    self.postMessage({ type: 'PACK_COMPLETE', payload: { markdown: markdownOutput, stats: stats } });
-}
 
-function readFileText(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsText(file);
+    self.postMessage({
+        type: 'PACK_COMPLETE',
+        payload: { markdown: markdownOutput, stats: stats }
     });
 }
-function getExtension(name) { const p = name.split('.'); return p.length>1 ? '.'+p.pop().toLowerCase() : 'no_ext'; }
-function isBinaryFile(name) { return ['.png','.jpg','.jpeg','.gif','.ico','.svg','.pdf','.zip','.exe','.dll','.jar'].some(e=>name.toLowerCase().endsWith(e)); }
-function hasBinaryChars(t) { for(let i=0;i<Math.min(t.length,1000);i++) if(t.charCodeAt(i)===0) return true; return false; }
