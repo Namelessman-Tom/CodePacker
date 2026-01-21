@@ -3,6 +3,8 @@
 **一个纯前端、高性能的工具，用于将本地项目文件夹打包成单一 Markdown 文件，专为大模型（LLM）上下文输入设计。**
 
 [在线体验](https://www.namelessman.top/webapp/CodePacker/)
+**隐私声明：网站不会采集或保存您选择的任何文件，所有数据均在您浏览器处理。**
+
 
 ![alt text](assests/README/image-2.png)
 
