@@ -1,6 +1,6 @@
 /**
  * src/utils/fileUtils.js
- * 文件操作通用工具函数
+ * 增加 isHiddenFile 方法
  */
 
 export function readFileText(file) {
@@ -31,8 +31,6 @@ export function isBinaryFile(name) {
         '.png', '.jpg', '.jpeg', '.gif', '.ico', '.svg', '.webp',
         '.pdf', '.zip', '.exe', '.dll', '.jar', '.class',
         '.mp3', '.mp4', '.avi', '.mov'
-        // 注意：.docx .xlsx 等虽然也是二进制，但我们有专门的处理器，
-        // 所以这里仅列出“无法处理且需要忽略内容”的二进制文件
     ];
     return binaryExts.some(ext => name.toLowerCase().endsWith(ext));
 }
@@ -43,4 +41,13 @@ export function hasBinaryChars(text) {
         if (text.charCodeAt(i) === 0) return true;
     }
     return false;
+}
+
+/**
+ * 判断是否为隐藏文件或文件夹 (以 . 开头)
+ * 排除当前目录 . (虽然 webkitRelativePath 不会出现 .)
+ */
+export function isHidden(path) {
+    // 匹配路径中包含 "/." 或者以 "." 开头的
+    return /(^|\/)\.[^\/]/.test(path);
 }

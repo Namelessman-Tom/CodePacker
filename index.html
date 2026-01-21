@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Code Packer - 本地代码打包工具</title>
     <link rel="stylesheet" href="style.css">
-    
+
     <!-- 依赖管理 -->
     <script type="importmap">
     {
@@ -15,6 +16,7 @@
     }
     </script>
 </head>
+
 <body>
     <header class="app-header">
         <div class="brand">
@@ -38,7 +40,7 @@
                 <button id="btnSmartSelect" class="btn sm-btn highlight" disabled title="应用智能规则与自定义排除">✨ 智能选择</button>
                 <button id="btnFilterSettings" class="btn sm-btn" title="配置排除规则">⚙️</button>
             </div>
-            
+
             <div id="treeContainer" class="tree-view">
                 <div class="empty-state">请先选择文件夹开始...</div>
             </div>
@@ -91,7 +93,7 @@
                     <h4>数据总量</h4>
                     <span class="stat-value" id="statTotalSize">-</span>
                 </div>
-                
+
                 <div class="chart-card wide">
                     <div id="chartFileType" class="chart-container"></div>
                 </div>
@@ -115,7 +117,7 @@
             <div class="modal-body">
                 <p class="hint">输入要忽略的文件或目录（.gitignore 语法）。智能选择时会自动应用。</p>
                 <textarea id="filterInput" placeholder="例如：&#10;*.test.js&#10;docs/&#10;config.json"></textarea>
-                
+
                 <div class="preset-controls">
                     <label>预设管理：</label>
                     <select id="presetSelect">
@@ -130,8 +132,31 @@
             </div>
         </div>
     </div>
-
+    
+    <!-- 隐藏文件审查模态框 -->
+    <div id="hiddenFilesModal" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>发现隐藏文件</h3>
+                <button id="btnCloseHidden" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="hint">以下文件默认为<strong>不打包</strong>。如果您需要包含某些配置文件（如 .env, .gitignore），请勾选它们。</p>
+                <div class="hidden-files-list" id="hiddenFilesList">
+                    <!-- JS 动态填充: <label><input type="checkbox" value="path"> path</label> -->
+                </div>
+                <div class="actions-row">
+                    <button id="btnHiddenSelectAll" class="btn sm-btn">全选</button>
+                    <button id="btnHiddenSelectNone" class="btn sm-btn">全不选</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btnConfirmHidden" class="btn primary-btn">确认并应用</button>
+            </div>
+        </div>
+    </div>
     <!-- 主程序入口 -->
     <script type="module" src="main.js"></script>
 </body>
+
 </html>

@@ -4,7 +4,7 @@ import * as echarts from 'echarts';
 const state = {
     worker: null,
     isProcessing: false,
-    fileTree: null, 
+    fileTree: null,
     customPatterns: '' // 存储当前的自定义过滤文本
 };
 
@@ -18,11 +18,11 @@ const dom = {
     btnSmartSelect: document.getElementById('btnSmartSelect'),
     btnFilterSettings: document.getElementById('btnFilterSettings'),
     btnPack: document.getElementById('btnPack'),
-    
+
     // Layout
     sidebar: document.getElementById('sidebar'),
     resizer: document.getElementById('resizer'),
-    
+
     // Status & Result
     statusComponent: document.getElementById('statusComponent'),
     statusText: document.getElementById('statusText'),
@@ -32,12 +32,12 @@ const dom = {
     resultFileName: document.getElementById('resultFileName'),
     resultFileSize: document.getElementById('resultFileSize'),
     btnDownload: document.getElementById('btnDownload'),
-    
+
     // Stats
     statFileCount: document.getElementById('statFileCount'),
     statLineCount: document.getElementById('statLineCount'),
     statTotalSize: document.getElementById('statTotalSize'),
-    
+
     // Charts
     chartFileType: document.getElementById('chartFileType'),
     chartFileLines: document.getElementById('chartFileLines'),
@@ -50,7 +50,15 @@ const dom = {
     btnApplyFilter: document.getElementById('btnApplyFilter'),
     presetSelect: document.getElementById('presetSelect'),
     btnSavePreset: document.getElementById('btnSavePreset'),
-    btnDeletePreset: document.getElementById('btnDeletePreset')
+    btnDeletePreset: document.getElementById('btnDeletePreset'),
+
+    // 新增 Hidden Modal DOM
+    hiddenFilesModal: document.getElementById('hiddenFilesModal'),
+    hiddenFilesList: document.getElementById('hiddenFilesList'),
+    btnCloseHidden: document.getElementById('btnCloseHidden'),
+    btnConfirmHidden: document.getElementById('btnConfirmHidden'),
+    btnHiddenSelectAll: document.getElementById('btnHiddenSelectAll'),
+    btnHiddenSelectNone: document.getElementById('btnHiddenSelectNone'),
 };
 
 // 图表实例缓存
@@ -77,7 +85,7 @@ function init() {
 
 function bindEvents() {
     dom.folderInput.addEventListener('change', handleFileSelect);
-    
+
     dom.treeContainer.addEventListener('click', (e) => {
         if (e.target.tagName === 'INPUT' && e.target.type === 'checkbox') {
             handleCheckboxChange(e.target);
@@ -88,7 +96,7 @@ function bindEvents() {
     dom.btnSelectNone.addEventListener('click', () => toggleAll(false));
     dom.btnSmartSelect.addEventListener('click', handleSmartSelect);
     dom.btnPack.addEventListener('click', handlePack);
-    
+
     // Modal Events
     dom.btnFilterSettings.addEventListener('click', () => {
         dom.filterModal.classList.remove('hidden');
@@ -106,6 +114,11 @@ function bindEvents() {
         }
     });
 
+    // Hidden Modal Events
+    dom.btnCloseHidden.addEventListener('click', () => dom.hiddenFilesModal.classList.add('hidden'));
+    dom.btnHiddenSelectAll.addEventListener('click', () => toggleHiddenList(true));
+    dom.btnHiddenSelectNone.addEventListener('click', () => toggleHiddenList(false));
+    dom.btnConfirmHidden.addEventListener('click', applyHiddenSelection);
     window.addEventListener('resize', () => {
         chartInstances.forEach(chart => chart.resize());
     });
@@ -154,7 +167,7 @@ function initFilterSettings() {
     dom.btnSavePreset.addEventListener('click', () => {
         const name = prompt('请输入预设名称:');
         if (!name) return;
-        
+
         const patterns = dom.filterInput.value;
         const presets = getPresets();
         presets[name] = patterns;
@@ -228,6 +241,10 @@ function handleWorkerMessage(e) {
             alert('错误: ' + payload);
             resetPackState();
             break;
+        case 'SMART_FILTER_DONE':
+            // payload 现在包含 { keepPaths, hiddenCandidates }
+            applySmartFilterResults(payload);
+            break;
     }
 }
 
@@ -240,21 +257,26 @@ function handleFileSelect(e) {
 
 function handleSmartSelect() {
     if (state.isProcessing) return;
-    
+
     dom.btnSmartSelect.textContent = '⏳ 计算中...';
     dom.btnSmartSelect.disabled = true;
 
     // 提取自定义规则
     const customPatterns = state.customPatterns || dom.filterInput.value;
 
-    state.worker.postMessage({ 
+    state.worker.postMessage({
         type: 'FILTER_SMART',
         payload: { customPatterns }
     });
 }
-
-function applySmartFilterResults(keepPaths) {
-    console.log(`[Main] Smart filter keeping ${keepPaths.length} files`);
+/**
+ * 应用智能筛选结果
+ * @param {Object} payload { keepPaths: string[], hiddenCandidates: string[] }
+ */
+function applySmartFilterResults({ keepPaths, hiddenCandidates }) {
+    console.log(`[Main] Filtered: Keep ${keepPaths.length}, Hidden Candidates ${hiddenCandidates.length}`);
+    
+    // 1. 应用常规筛选 (先全部 uncheck，再 check 保留的)
     toggleAll(false);
     
     const keepSet = new Set(keepPaths);
@@ -263,7 +285,75 @@ function applySmartFilterResults(keepPaths) {
         if (keepSet.has(cb.dataset.path)) cb.checked = true;
     });
 
-    // 简单刷新文件夹状态
+    // 2. 刷新树状态 (使得父文件夹的半选状态正确)
+    refreshTreeStates();
+
+    // 3. 恢复按钮状态
+    dom.btnSmartSelect.textContent = '✨ 智能选择';
+    dom.btnSmartSelect.disabled = false;
+
+    // 4. 如果有隐藏文件候选，弹出模态框
+    if (hiddenCandidates && hiddenCandidates.length > 0) {
+        showHiddenReviewModal(hiddenCandidates);
+    }
+}
+
+function showHiddenReviewModal(candidates) {
+    dom.hiddenFilesList.innerHTML = '';
+    
+    // 默认按照字母序排列
+    candidates.sort();
+
+    candidates.forEach(path => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = path;
+        
+        // 默认不勾选 (即默认忽略)，用户勾选表示“我要包含它”
+        // 某些常用配置文件可以默认勾选？
+        // 策略：默认 .env 勾选？暂定默认不勾选，完全由用户决定
+        if (path.endsWith('.env') || path.endsWith('.gitignore')) {
+             input.checked = true; // 智能推荐: 配置通常需要
+        }
+
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(path));
+        dom.hiddenFilesList.appendChild(label);
+    });
+
+    dom.hiddenFilesModal.classList.remove('hidden');
+}
+
+function toggleHiddenList(checked) {
+    dom.hiddenFilesList.querySelectorAll('input').forEach(cb => cb.checked = checked);
+}
+
+function applyHiddenSelection() {
+    const selectedHiddenPaths = [];
+    dom.hiddenFilesList.querySelectorAll('input:checked').forEach(cb => {
+        selectedHiddenPaths.push(cb.value);
+    });
+
+    if (selectedHiddenPaths.length > 0) {
+        // 将这些文件在树中设为 checked
+        const hiddenSet = new Set(selectedHiddenPaths);
+        const allCheckboxes = dom.treeContainer.querySelectorAll('input[type="checkbox"]');
+        allCheckboxes.forEach(cb => {
+            if (hiddenSet.has(cb.dataset.path)) {
+                cb.checked = true;
+            }
+        });
+        
+        // 再次刷新树状态
+        refreshTreeStates();
+    }
+
+    dom.hiddenFilesModal.classList.add('hidden');
+}
+
+// 提取出的刷新树状态逻辑
+function refreshTreeStates() {
     const allLis = Array.from(dom.treeContainer.querySelectorAll('li'));
     for (let i = allLis.length - 1; i >= 0; i--) {
         const li = allLis[i];
@@ -285,9 +375,6 @@ function applySmartFilterResults(keepPaths) {
             }
         }
     }
-
-    dom.btnSmartSelect.textContent = '✨ 智能选择';
-    dom.btnSmartSelect.disabled = false;
 }
 
 // ==========================================
@@ -316,7 +403,7 @@ function createTreeNode(node) {
         toggle.textContent = '▼';
         toggle.onclick = (e) => { e.stopPropagation(); toggleNode(li, toggle); };
     } else toggle.innerHTML = '&nbsp;';
-    
+
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = node.checked;
@@ -382,16 +469,16 @@ function updateParentState(currentLi) {
     if (!parentUl) return;
     const parentLi = parentUl.closest('li');
     if (!parentLi) return;
-    
+
     const parentCheckbox = parentLi.querySelector('.node-row input[type="checkbox"]');
     const siblings = parentUl.querySelectorAll(':scope > li > .node-row input[type="checkbox"]');
     let all = true, none = true;
-    siblings.forEach(cb => { if(!cb.checked) all=false; if(cb.checked||cb.indeterminate) none=false; });
+    siblings.forEach(cb => { if (!cb.checked) all = false; if (cb.checked || cb.indeterminate) none = false; });
 
-    if(all) { parentCheckbox.checked=true; parentCheckbox.indeterminate=false; }
-    else if(none) { parentCheckbox.checked=false; parentCheckbox.indeterminate=false; }
-    else { parentCheckbox.checked=false; parentCheckbox.indeterminate=true; }
-    
+    if (all) { parentCheckbox.checked = true; parentCheckbox.indeterminate = false; }
+    else if (none) { parentCheckbox.checked = false; parentCheckbox.indeterminate = false; }
+    else { parentCheckbox.checked = false; parentCheckbox.indeterminate = true; }
+
     updateParentState(parentLi);
 }
 
@@ -420,7 +507,7 @@ function handlePack() {
     dom.resultCard.classList.add('hidden');
     dom.statusText.textContent = '正在读取文件并打包...';
     dom.progressBar.value = 0;
-    
+
     state.worker.postMessage({ type: 'PACK_FILES', payload: checkedFilePaths });
 }
 
@@ -435,17 +522,17 @@ function handlePackComplete(result) {
     dom.btnPack.disabled = false;
     dom.statusComponent.classList.add('hidden');
     dom.resultCard.classList.remove('hidden');
-    
+
     const blob = new Blob([result.markdown], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const sizeStr = (blob.size / 1024).toFixed(2) + ' KB';
-    
+
     // 生成带时间戳的文件名: Project_20231027_103055.md
     let rootName = 'code-bundle';
     if (state.fileTree && state.fileTree.length > 0) {
         rootName = state.fileTree[0].path.split('/')[0] || 'project';
     }
-    
+
     const now = new Date();
     // 简单的格式化 YYYYMMDD_HHmmss
     const dateStr = now.getFullYear() +
@@ -459,7 +546,7 @@ function handlePackComplete(result) {
 
     dom.resultFileName.textContent = filename;
     dom.resultFileSize.textContent = sizeStr;
-    
+
     dom.btnDownload.onclick = () => {
         const a = document.createElement('a');
         a.href = url;
@@ -508,7 +595,7 @@ function renderCharts(stats) {
 
     const avgLines = topExts.map(ext => {
         const count = stats.extensionCounts[ext];
-        return count ? Math.round((stats.extensionLines[ext]||0) / count) : 0;
+        return count ? Math.round((stats.extensionLines[ext] || 0) / count) : 0;
     });
 
     initChart(dom.chartExtension, {

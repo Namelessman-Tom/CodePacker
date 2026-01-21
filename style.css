@@ -237,3 +237,35 @@ textarea {
     .charts-grid { grid-template-columns: 1fr; }
     .wide, .half { grid-column: span 1; }
 }
+
+/* 添加到 style.css 末尾 */
+
+.hidden-files-list {
+    height: 200px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 10px;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.hidden-files-list label {
+    display: flex;
+    align-items: center;
+    font-size: 0.9rem;
+    cursor: pointer;
+    padding: 2px 0;
+}
+
+.hidden-files-list input {
+    margin-right: 8px;
+}
+
+.actions-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 5px;
+}
