@@ -6,7 +6,7 @@
     <title>Code Packer - 本地代码打包工具</title>
     <link rel="stylesheet" href="style.css">
     
-    <!-- 依赖管理: 使用 Import Map 引入国内/高性能 CDN -->
+    <!-- 依赖管理 -->
     <script type="importmap">
     {
         "imports": {
@@ -19,10 +19,9 @@
     <header class="app-header">
         <div class="brand">
             <h1>Code Packer</h1>
-            <span class="version">v1.0</span>
+            <span class="version">v1.1</span>
         </div>
         <div class="controls">
-            <!-- 文件夹选择器 -->
             <label for="folderInput" class="btn primary-btn">
                 <span>📂 选择文件夹</span>
                 <input type="file" id="folderInput" webkitdirectory directory multiple style="display:none">
@@ -32,11 +31,12 @@
 
     <main class="app-container">
         <!-- 左侧：文件树与操作 -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="toolbar">
                 <button id="btnSelectAll" class="btn sm-btn" disabled>全选</button>
                 <button id="btnSelectNone" class="btn sm-btn" disabled>全不选</button>
-                <button id="btnSmartSelect" class="btn sm-btn highlight" disabled title="自动忽略 .git, node_modules 等无关文件">✨ 智能选择</button>
+                <button id="btnSmartSelect" class="btn sm-btn highlight" disabled title="应用智能规则与自定义排除">✨ 智能选择</button>
+                <button id="btnFilterSettings" class="btn sm-btn" title="配置排除规则">⚙️</button>
             </div>
             
             <div id="treeContainer" class="tree-view">
@@ -47,6 +47,9 @@
                 <button id="btnPack" class="btn block-btn success-btn" disabled>开始打包</button>
             </div>
         </aside>
+
+        <!-- 拖拽把手 -->
+        <div id="resizer" class="resizer"></div>
 
         <!-- 右侧：仪表盘与结果 -->
         <section class="dashboard">
@@ -76,7 +79,6 @@
 
             <!-- 统计图表区域 -->
             <div class="charts-grid">
-                <!-- 概览卡片 -->
                 <div class="stat-card">
                     <h4>文件总数</h4>
                     <span class="stat-value" id="statFileCount">-</span>
@@ -90,7 +92,6 @@
                     <span class="stat-value" id="statTotalSize">-</span>
                 </div>
                 
-                <!-- 图表容器 -->
                 <div class="chart-card wide">
                     <div id="chartFileType" class="chart-container"></div>
                 </div>
@@ -103,6 +104,32 @@
             </div>
         </section>
     </main>
+
+    <!-- 过滤设置模态框 -->
+    <div id="filterModal" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>自定义排除规则</h3>
+                <button id="btnCloseModal" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="hint">输入要忽略的文件或目录（.gitignore 语法）。智能选择时会自动应用。</p>
+                <textarea id="filterInput" placeholder="例如：&#10;*.test.js&#10;docs/&#10;config.json"></textarea>
+                
+                <div class="preset-controls">
+                    <label>预设管理：</label>
+                    <select id="presetSelect">
+                        <option value="">-- 选择预设 --</option>
+                    </select>
+                    <button id="btnSavePreset" class="btn sm-btn">保存当前</button>
+                    <button id="btnDeletePreset" class="btn sm-btn danger-btn">删除</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btnApplyFilter" class="btn primary-btn">保存并应用</button>
+            </div>
+        </div>
+    </div>
 
     <!-- 主程序入口 -->
     <script type="module" src="main.js"></script>
