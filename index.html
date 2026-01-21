@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Packer - 本地代码打包工具</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 依赖管理: 使用 Import Map 引入国内/高性能 CDN -->
+    <script type="importmap">
+    {
+        "imports": {
+            "echarts": "https://lib.baomitu.com/echarts/5.5.0/echarts.esm.min.js"
+        }
+    }
+    </script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="brand">
+            <h1>Code Packer</h1>
+            <span class="version">v1.0</span>
+        </div>
+        <div class="controls">
+            <!-- 文件夹选择器 -->
+            <label for="folderInput" class="btn primary-btn">
+                <span>📂 选择文件夹</span>
+                <input type="file" id="folderInput" webkitdirectory directory multiple style="display:none">
+            </label>
+        </div>
+    </header>
+
+    <main class="app-container">
+        <!-- 左侧：文件树与操作 -->
+        <aside class="sidebar">
+            <div class="toolbar">
+                <button id="btnSelectAll" class="btn sm-btn" disabled>全选</button>
+                <button id="btnSelectNone" class="btn sm-btn" disabled>全不选</button>
+                <button id="btnSmartSelect" class="btn sm-btn highlight" disabled title="自动忽略 .git, node_modules 等无关文件">✨ 智能选择</button>
+            </div>
+            
+            <div id="treeContainer" class="tree-view">
+                <div class="empty-state">请先选择文件夹开始...</div>
+            </div>
+
+            <div class="action-area">
+                <button id="btnPack" class="btn block-btn success-btn" disabled>开始打包</button>
+            </div>
+        </aside>
+
+        <!-- 右侧：仪表盘与结果 -->
+        <section class="dashboard">
+            <!-- 状态通知栏 -->
+            <div id="statusComponent" class="status-bar hidden">
+                <div class="status-header">
+                    <span id="statusText">准备就绪</span>
+                    <span id="statusPercent">0%</span>
+                </div>
+                <progress id="progressBar" value="0" max="100"></progress>
+            </div>
+
+            <!-- 结果下载卡片 -->
+            <div id="resultCard" class="card result-card hidden">
+                <div class="card-header">
+                    <h3>🎉 打包完成</h3>
+                </div>
+                <div class="card-body flex-row">
+                    <div class="file-info">
+                        <span class="icon">📦</span>
+                        <strong id="resultFileName">code-bundle.md</strong>
+                        <span id="resultFileSize" class="badge">0 KB</span>
+                    </div>
+                    <button id="btnDownload" class="btn primary-btn">⬇️ 下载文件</button>
+                </div>
+            </div>
+
+            <!-- 统计图表区域 -->
+            <div class="charts-grid">
+                <!-- 概览卡片 -->
+                <div class="stat-card">
+                    <h4>文件总数</h4>
+                    <span class="stat-value" id="statFileCount">-</span>
+                </div>
+                <div class="stat-card">
+                    <h4>代码总行数</h4>
+                    <span class="stat-value" id="statLineCount">-</span>
+                </div>
+                <div class="stat-card">
+                    <h4>数据总量</h4>
+                    <span class="stat-value" id="statTotalSize">-</span>
+                </div>
+                
+                <!-- 图表容器 -->
+                <div class="chart-card wide">
+                    <div id="chartFileType" class="chart-container"></div>
+                </div>
+                <div class="chart-card half">
+                    <div id="chartFileLines" class="chart-container"></div>
+                </div>
+                <div class="chart-card half">
+                    <div id="chartExtension" class="chart-container"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 主程序入口 -->
+    <script type="module" src="main.js"></script>
+</body>
+</html>
