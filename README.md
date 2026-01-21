@@ -1,6 +1,9 @@
 # Code Packer - 本地代码打包与分析工具
 
 **一个纯前端、高性能的工具，用于将本地项目文件夹打包成单一 Markdown 文件，专为大模型（LLM）上下文输入设计。**
+
+[在线体验](https://www.namelessman.top/webapp/CodePacker/)
+
 ![alt text](assests/README/image-2.png)
 
 ## 📖 项目简介
